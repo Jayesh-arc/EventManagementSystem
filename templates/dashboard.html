@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="navbar">
+        <div>Welcome, {{ session['username'] }}</div>
+        <div>
+            <a href="{{ url_for('add_event') }}">Add Event</a>
+            <a href="{{ url_for('logout') }}">Logout</a>
+        </div>
+    </div>
+
+    <div class="container">
+        <h2>Your Events</h2>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            {% for category, message in messages %}
+              <div class="flash {{ category }}">{{ message }}</div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+
+        {% if events %}
+        <table>
+            <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Location</th>
+                <th>Date</th>
+                <th>Capacity</th>
+                <th>Actions</th>
+            </tr>
+            {% for event in events %}
+            <tr>
+                <td>{{ event.id }}</td>
+                <td>{{ event.event_name }}</td>
+                <td>{{ event.location }}</td>
+                <td>{{ event.event_date }}</td>
+                <td>{{ event.capacity }}</td>
+                <td>
+                    <a href="{{ url_for('edit_event', event_id=event.id) }}">Edit</a> |
+                    <a href="{{ url_for('delete_event', event_id=event.id) }}">Delete</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </table>
+        {% else %}
+            <p>No events found. Add your first event!</p>
+        {% endif %}
+    </div>
+</body>
+</html>
