@@ -1,0 +1,13 @@
+body {
+  font-family: 'Poppins', sans-serif;
+}
+
+table tr:hover {
+  background-color: #e3f2fd !important;
+  transition: 0.3s;
+}
+
+footer p {
+  font-size: 14px;
+  color: #e3f2fd;
+}
