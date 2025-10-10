@@ -1,88 +1,102 @@
 from flask import Flask, render_template, request, redirect, url_for, flash
 import mysql.connector
+from mysql.connector import Error
+from dotenv import load_dotenv
 import os
 
+# Load environment variables from .env file (local testing)
+load_dotenv()
+
 app = Flask(__name__)
-app.secret_key = "123@Jayesh"
+app.secret_key = os.environ.get("SECRET_KEY", "default_secret_key")
 
-# ---------------------------------------
-# MySQL Connection (Aiven)
-# Replace these values with your Aiven credentials
-# ---------------------------------------
-db = mysql.connector.connect(
-    host=os.getenv("DB_HOST", "your-aiven-hostname"),      # e.g. mysql-xxx.aivencloud.com
-    user=os.getenv("DB_USER", "your-aiven-username"),
-    password=os.getenv("DB_PASSWORD", "your-aiven-password"),
-    database=os.getenv("DB_NAME", "your-database-name"),
-    port=int(os.getenv("DB_PORT", 12345))  # your Aiven port (usually 10000+)
-)
+# MySQL connection
+def get_db_connection():
+    try:
+        connection = mysql.connector.connect(
+            host=os.environ.get("MYSQL_HOST"),
+            port=int(os.environ.get("MYSQL_PORT", 3306)),
+            user=os.environ.get("MYSQL_USER"),
+            password=os.environ.get("MYSQL_PASSWORD"),
+            database=os.environ.get("MYSQL_DB")
+        )
+        return connection
+    except Error as err:
+        print(f"❌ Error connecting to MySQL: {err}")
+        return None
 
-cursor = db.cursor(dictionary=True)
-
-# ---------------------------------------
-# Routes
-# ---------------------------------------
-
-@app.route("/")
-def home():
-    return render_template("login.html")
-
-@app.route("/login", methods=["POST"])
-def login():
-    role = request.form["role"].lower()
-    if role == "admin":
-        return redirect(url_for("admin"))
-    elif role == "user":
-        return redirect(url_for("user"))
-    else:
-        flash("Invalid role! Choose 'Admin' or 'User'.")
-        return redirect(url_for("home"))
-
-# ---------- ADMIN DASHBOARD ----------
-@app.route("/admin")
-def admin():
-    cursor.execute("SELECT * FROM events ORDER BY id DESC")
+# Home / Dashboard
+@app.route('/')
+def index():
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("SELECT * FROM events ORDER BY event_date")
     events = cursor.fetchall()
-    return render_template("admin.html", events=events)
+    cursor.close()
+    conn.close()
+    return render_template('dashboard.html', events=events)
 
-@app.route("/add", methods=["POST"])
-def add():
-    name = request.form["name"]
-    date = request.form["date"]
-    description = request.form["description"]
+# Add Event
+@app.route('/add', methods=['GET', 'POST'])
+def add_event():
+    if request.method == 'POST':
+        name = request.form['name']
+        location = request.form['location']
+        capacity = request.form['capacity']
+        date = request.form['date']
 
-    cursor.execute("INSERT INTO events (name, date, description) VALUES (%s, %s, %s)", (name, date, description))
-    db.commit()
-    flash("Event added successfully!")
-    return redirect(url_for("admin"))
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO events (event_name, location, capacity, event_date) VALUES (%s, %s, %s, %s)",
+            (name, location, capacity, date)
+        )
+        conn.commit()
+        cursor.close()
+        conn.close()
+        flash("Event added successfully!", "success")
+        return redirect(url_for('index'))
+    return render_template('add_event.html')
 
-@app.route("/edit/<int:id>", methods=["POST"])
-def edit(id):
-    name = request.form["name"]
-    date = request.form["date"]
-    description = request.form["description"]
+# Edit Event
+@app.route('/edit/<int:id>', methods=['GET', 'POST'])
+def edit_event(id):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("SELECT * FROM events WHERE id=%s", (id,))
+    event = cursor.fetchone()
 
-    cursor.execute("UPDATE events SET name=%s, date=%s, description=%s WHERE id=%s", (name, date, description, id))
-    db.commit()
-    flash("Event updated successfully!")
-    return redirect(url_for("admin"))
+    if request.method == 'POST':
+        name = request.form['name']
+        location = request.form['location']
+        capacity = request.form['capacity']
+        date = request.form['date']
 
-@app.route("/delete/<int:id>")
-def delete(id):
+        cursor.execute(
+            "UPDATE events SET event_name=%s, location=%s, capacity=%s, event_date=%s WHERE id=%s",
+            (name, location, capacity, date, id)
+        )
+        conn.commit()
+        cursor.close()
+        conn.close()
+        flash("Event updated successfully!", "success")
+        return redirect(url_for('index'))
+
+    cursor.close()
+    conn.close()
+    return render_template('edit_event.html', event=event)
+
+# Delete Event
+@app.route('/delete/<int:id>', methods=['POST'])
+def delete_event(id):
+    conn = get_db_connection()
+    cursor = conn.cursor()
     cursor.execute("DELETE FROM events WHERE id=%s", (id,))
-    db.commit()
-    flash("Event deleted successfully!")
-    return redirect(url_for("admin"))
+    conn.commit()
+    cursor.close()
+    conn.close()
+    flash("Event deleted successfully!", "success")
+    return redirect(url_for('index'))
 
-# ---------- USER DASHBOARD ----------
-@app.route("/user")
-def user():
-    cursor.execute("SELECT * FROM events ORDER BY id DESC")
-    events = cursor.fetchall()
-    return render_template("user.html", events=events)
-
-# ---------------------------------------
-# Run app
-# ---------------------------------------
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000)
+if __name__ == '__main__':
+    app.run(debug=True)
